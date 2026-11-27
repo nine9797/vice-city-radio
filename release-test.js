@@ -7,8 +7,8 @@ window.ADDITIONAL_RADIO_STATIONS = [{
   name: 'Release Test',
   media: {
     music: [
-      {id: 'range-test', title: 'Test Tone A', seconds: 18, url: `${releaseUrl}range-test.mp3`},
-      {id: 'range-test-b', title: 'Test Tone B', seconds: 18, url: `${releaseUrl}range-test-b.mp3`},
+      {id: 'range-test', title: 'Test Tone A', seconds: 18, url: `${releaseUrl}range-test.mp3`, fallbackUrl: 'range-test.mp3'},
+      {id: 'range-test-b', title: 'Test Tone B', seconds: 18, url: `${releaseUrl}range-test-b.mp3`, fallbackUrl: 'range-test-b.mp3'},
     ],
   },
 }];

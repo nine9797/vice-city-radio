@@ -88,7 +88,10 @@ const stationButtons = stations.map((station, index) => {
   tiles.append(button);
   return {button, logo, wrap: null};
 });
-const audioUrl = item => assetUrl(item.url ?? ('vcrr-live-media/' + item.id + '.mp3'));
+const singleDeck = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.maxTouchPoints > 1 && navigator.platform === 'MacIntel');
+let useFallbackMedia = false;
+const audioUrl = item => assetUrl((useFallbackMedia && item.fallbackUrl) || item.url || ('vcrr-live-media/' + item.id + '.mp3'));
 let current;
 let currentVoice;
 let enabled = false;
@@ -118,7 +121,7 @@ function prepareNext(segment) {
 }
 
 function loadSegment(segment, at) {
-  if (prepared === segment) {
+  if (!singleDeck && prepared === segment) {
     player.pause();
     [player, standby] = [standby, player];
     if (Math.abs(player.currentTime - at) > .45) player.currentTime = at;
@@ -250,13 +253,22 @@ function tick() {
   const at = Math.max(0, now - segment.start);
   if (current !== segment) loadSegment(segment, at);
   if (!enabled) return;
-  prepareNext(segment);
-  if (!player.ended && Math.abs(player.currentTime - at) > 1.6) player.currentTime = at;
+  if (!singleDeck) prepareNext(segment);
+  if (player.readyState >= HTMLMediaElement.HAVE_METADATA && !player.seeking &&
+      !player.ended && Math.abs(player.currentTime - at) > 1.6) player.currentTime = at;
   if (player.paused && !player.ended && playAttempt?.segment !== segment) {
     const attempt = {segment};
     playAttempt = attempt;
     player.play().catch(error => {
       if (playAttempt !== attempt || current !== segment || !enabled) return;
+      if (error.name === 'AbortError') return;
+      if (error.name !== 'NotAllowedError' && segment.item.fallbackUrl && !useFallbackMedia) {
+        useFallbackMedia = true;
+        resetTransition();
+        current = undefined;
+        tick();
+        return;
+      }
       setListening(false);
       alertPlayback(error.name === 'NotAllowedError'
         ? 'The station is live. Select Listen Live to turn on audio.'
@@ -282,7 +294,7 @@ function tick() {
     ? .52 + .48 * Math.max(0, 1 - Math.min(at - activeVoice.at, activeVoice.at + activeVoice.item.seconds - at) / .5)
     : 1;
   const volume = muted ? 0 : listeningVolume;
-  player.volume = volume * duck * transitionGain(segment, now, volume);
+  player.volume = volume * duck * (singleDeck ? 1 : transitionGain(segment, now, volume));
   voice.volume = volume;
 }
 function setListening(value) {
