@@ -19,6 +19,7 @@
 !/radio-artwork.js
 !/radio-track-titles.js
 !/radio-station-voices.js
+!/release-test.js
 !/tools/
 /tools/*
 !/tools/build-site.mjs

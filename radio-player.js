@@ -47,7 +47,7 @@ function alertPlayback(message) {
   notice.hidden = !message;
 }
 const play = document.querySelector('#play');
-const preferenceKey = 'vcrr-listener';
+const preferenceKey = document.currentScript.dataset.preferenceKey ?? 'vcrr-listener';
 let preference = {};
 try {
   preference = JSON.parse(localStorage.getItem(preferenceKey)) ?? {};
@@ -165,7 +165,7 @@ function renderStation() {
     card.wrap?.cancel();
     card.wrap = null;
     delete button.dataset.wrapping;
-    if (!reducedMotion.matches && logo.isConnected && ((last === 'left' && position === 'right') || (last === 'right' && position === 'left'))) {
+    if (!reducedMotion.matches && logo?.isConnected && ((last === 'left' && position === 'right') || (last === 'right' && position === 'left'))) {
       button.dataset.wrapping = '';
       const opacity = getComputedStyle(logo).opacity;
       const wrap = logo.animate([

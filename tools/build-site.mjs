@@ -19,6 +19,7 @@ const staticFiles = [
   'radio-player.js',
   'radio-theme.css',
   'radio-sunset.webp',
+  'release-test.js',
 ];
 
 async function listMedia() {
@@ -64,14 +65,20 @@ async function build() {
   if (!source.includes(playerTag)) throw new Error('Radio player script tag missing from the page.');
   const escaped = mediaBaseUrl.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
   const html = source.replace(playerTag, `<script src="radio-player.js" data-media-base-url="${escaped}">`);
+  let preview = source.replace('Tune into 23 stations on Vice City Radio.', 'Test live playback from GitHub Releases.')
+    .replace('<title>Vice City Radio</title>', '<title>Release Test</title>')
+    .replace('Vice City <span>Radio</span>', 'Release <span>Test</span>')
+    .replace(playerTag, '<script src="release-test.js"></script>\n<script src="radio-player.js" data-preference-key="vcrr-release-test">');
+  for (const file of catalogs) preview = preview.replace(`<script src="${file}"></script>`, '');
 
   await mkdir(output, { recursive: true });
-  const expected = new Set(['index.html', ...staticFiles]);
+  const expected = new Set(['index.html', 'release-test.html', ...staticFiles]);
   const unexpected = (await readdir(output)).filter(file => !expected.has(file));
   if (unexpected.length) throw new Error(`Move unexpected files out of dist before building: ${unexpected.join(', ')}`);
 
   await Promise.all(staticFiles.map(file => copyFile(join(root, file), join(output, file))));
   await writeFile(join(output, 'index.html'), html);
+  await writeFile(join(output, 'release-test.html'), preview);
   console.log(`Built ${expected.size} files in dist.`);
 }
 
