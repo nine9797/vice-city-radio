@@ -1,7 +1,8 @@
 'use strict';
 
 const mediaBaseUrl = document.currentScript.dataset.mediaBaseUrl;
-const assetUrl = file => mediaBaseUrl ? new URL(file, mediaBaseUrl).href : file;
+const mediaPaths = JSON.parse(document.querySelector('#radio-media-paths')?.textContent ?? '{}');
+const assetUrl = file => mediaBaseUrl ? new URL(mediaPaths[file] ?? file, mediaBaseUrl).href : file;
 
 const stationArtwork = {
   vcrr: 'vcrr-cover/008452.png',

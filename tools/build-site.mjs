@@ -46,25 +46,51 @@ async function listMedia() {
   return [...files].sort();
 }
 
-function readMediaBase() {
-  const value = process.env.RADIO_MEDIA_BASE_URL?.trim();
-  if (!value) throw new Error('Set RADIO_MEDIA_BASE_URL to the public HTTPS base URL of your audio and artwork.');
+function readMediaBase(variable) {
+  const value = process.env[variable]?.trim();
+  if (!value) throw new Error(`Set ${variable} to the public HTTPS base URL of your media.`);
   const url = new URL(value);
   const local = !process.env.VERCEL && url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
   if ((!local && url.protocol !== 'https:') || url.username || url.password || url.search || url.hash) {
-    throw new Error('RADIO_MEDIA_BASE_URL must be an HTTPS base URL without credentials, a query, or a fragment.');
+    throw new Error(`${variable} must be an HTTPS base URL without credentials, a query, or a fragment.`);
   }
   if (!url.pathname.endsWith('/')) url.pathname += '/';
   return url.href;
 }
 
+async function planReleases() {
+  const prefix = process.env.RADIO_MEDIA_RELEASE_TAG_PREFIX?.trim();
+  if (!prefix || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(prefix)) {
+    throw new Error('Set RADIO_MEDIA_RELEASE_TAG_PREFIX to a versioned release tag prefix.');
+  }
+  const names = new Set();
+  const paths = await listMedia();
+  return paths.map((path, index) => {
+    const filename = path.replaceAll('/', '--');
+    const key = filename.toLowerCase();
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(filename) || names.has(key)) {
+      throw new Error(`Media path cannot be used as a unique release filename: ${path}`);
+    }
+    names.add(key);
+    const tag = `${prefix}-${String(Math.floor(index / 1000) + 1).padStart(2, '0')}`;
+    return {path, tag, filename};
+  });
+}
+
 async function build() {
-  const mediaBaseUrl = readMediaBase();
+  const useReleases = Boolean(process.env.RADIO_MEDIA_RELEASE_BASE_URL?.trim());
+  const mediaBaseUrl = readMediaBase(useReleases ? 'RADIO_MEDIA_RELEASE_BASE_URL' : 'RADIO_MEDIA_BASE_URL');
   const source = await readFile(join(root, 'vcrr-live.html'), 'utf8');
   const playerTag = '<script src="radio-player.js">';
   if (!source.includes(playerTag)) throw new Error('Radio player script tag missing from the page.');
   const escaped = mediaBaseUrl.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
-  const html = source.replace(playerTag, `<script src="radio-player.js" data-media-base-url="${escaped}">`);
+  let mediaPaths = '';
+  if (useReleases) {
+    const plan = await planReleases();
+    const paths = Object.fromEntries(plan.map(({path, tag, filename}) => [path, `${tag}/${filename}`]));
+    mediaPaths = `<script type="application/json" id="radio-media-paths">${JSON.stringify(paths).replaceAll('<', '\\u003c')}</script>\n`;
+  }
+  const html = source.replace(playerTag, `${mediaPaths}<script src="radio-player.js" data-media-base-url="${escaped}">`);
   let preview = source.replace('Tune into 23 stations on Vice City Radio.', 'Test live playback from GitHub Releases.')
     .replace('<title>Vice City Radio</title>', '<title>Release Test</title>')
     .replace('Vice City <span>Radio</span>', 'Release <span>Test</span>')
@@ -84,6 +110,8 @@ async function build() {
 
 if (process.argv.includes('--media-list')) {
   console.log((await listMedia()).join('\n'));
+} else if (process.argv.includes('--release-plan')) {
+  console.log(JSON.stringify(await planReleases(), null, 2));
 } else {
   await build();
 }

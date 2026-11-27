@@ -30,6 +30,8 @@ jobs:
         run: npm run build
         env:
           RADIO_MEDIA_BASE_URL: ${{ vars.RADIO_MEDIA_BASE_URL }}
+          RADIO_MEDIA_RELEASE_BASE_URL: ${{ vars.RADIO_MEDIA_RELEASE_BASE_URL }}
+          RADIO_MEDIA_RELEASE_TAG_PREFIX: ${{ vars.RADIO_MEDIA_RELEASE_TAG_PREFIX }}
       - name: Download preview audio fallback
         run: gh release download audio-delivery-test --pattern 'range-test*.mp3' --dir dist
         env:
