@@ -127,7 +127,7 @@ function loadSegment(segment, at) {
     if (Math.abs(player.currentTime - at) > .45) player.currentTime = at;
   } else {
     player.src = audioUrl(segment.item);
-    player.currentTime = at;
+    if (!singleDeck) player.currentTime = at;
   }
   resetTransition();
   playAttempt = undefined;
@@ -254,7 +254,8 @@ function tick() {
   if (current !== segment) loadSegment(segment, at);
   if (!enabled) return;
   if (!singleDeck) prepareNext(segment);
-  if (player.readyState >= HTMLMediaElement.HAVE_METADATA && !player.seeking &&
+  const seekReady = singleDeck ? HTMLMediaElement.HAVE_FUTURE_DATA : HTMLMediaElement.HAVE_METADATA;
+  if (player.readyState >= seekReady && !player.seeking &&
       !player.ended && Math.abs(player.currentTime - at) > 1.6) player.currentTime = at;
   if (player.paused && !player.ended && playAttempt?.segment !== segment) {
     const attempt = {segment};
