@@ -1,0 +1,82 @@
+import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
+
+const root = dirname(dirname(fileURLToPath(import.meta.url)));
+const output = join(root, 'dist');
+const catalogs = [
+  'vcrr-live-media.js',
+  'vcrr-live-news.js',
+  'radio-stations.js',
+  'radio-artwork.js',
+  'radio-track-titles.js',
+  'radio-station-voices.js',
+];
+const staticFiles = [
+  ...catalogs,
+  'vcrr-schedule.js',
+  'radio-player.js',
+  'radio-theme.css',
+  'radio-sunset.webp',
+];
+
+async function listMedia() {
+  const scope = { window: {} };
+  for (const file of catalogs) {
+    const data = await readFile(join(root, file), 'utf8');
+    runInNewContext(data, scope, { filename: file, timeout: 1000 });
+  }
+
+  const files = new Set(['vcrr-cover/008452.png', ...Object.values(scope.window.RADIO_ARTWORK)]);
+  function collect(value) {
+    if (!value || typeof value !== 'object') return;
+    if (typeof value.id === 'string' && Number.isFinite(value.seconds)) {
+      files.add(value.url ?? `vcrr-live-media/${value.id}.mp3`);
+      return;
+    }
+    for (const child of Object.values(value)) collect(child);
+  }
+
+  collect(scope.window.VCRR_MEDIA);
+  collect(scope.window.VCRR_NEWS);
+  collect(scope.window.ADDITIONAL_RADIO_STATIONS);
+  collect(scope.window.RADIO_STATION_VOICES);
+  return [...files].sort();
+}
+
+function readMediaBase() {
+  const value = process.env.RADIO_MEDIA_BASE_URL?.trim();
+  if (!value) throw new Error('Set RADIO_MEDIA_BASE_URL to the public HTTPS base URL of your audio and artwork.');
+  const url = new URL(value);
+  const local = !process.env.VERCEL && url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
+  if ((!local && url.protocol !== 'https:') || url.username || url.password || url.search || url.hash) {
+    throw new Error('RADIO_MEDIA_BASE_URL must be an HTTPS base URL without credentials, a query, or a fragment.');
+  }
+  if (!url.pathname.endsWith('/')) url.pathname += '/';
+  return url.href;
+}
+
+async function build() {
+  const mediaBaseUrl = readMediaBase();
+  const source = await readFile(join(root, 'vcrr-live.html'), 'utf8');
+  const playerTag = '<script src="radio-player.js">';
+  if (!source.includes(playerTag)) throw new Error('Radio player script tag missing from the page.');
+  const escaped = mediaBaseUrl.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+  const html = source.replace(playerTag, `<script src="radio-player.js" data-media-base-url="${escaped}">`);
+
+  await mkdir(output, { recursive: true });
+  const expected = new Set(['index.html', ...staticFiles]);
+  const unexpected = (await readdir(output)).filter(file => !expected.has(file));
+  if (unexpected.length) throw new Error(`Move unexpected files out of dist before building: ${unexpected.join(', ')}`);
+
+  await Promise.all(staticFiles.map(file => copyFile(join(root, file), join(output, file))));
+  await writeFile(join(output, 'index.html'), html);
+  console.log(`Built ${expected.size} files in dist.`);
+}
+
+if (process.argv.includes('--media-list')) {
+  console.log((await listMedia()).join('\n'));
+} else {
+  await build();
+}

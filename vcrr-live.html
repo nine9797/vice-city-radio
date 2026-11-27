@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Tune into 23 stations on Vice City Radio.">
+  <meta name="theme-color" content="#291b41">
+  <title>Vice City Radio</title>
+  <link rel="stylesheet" href="radio-theme.css">
+</head>
+<body>
+  <main>
+    <header class="masthead"><h1>Vice City <span>Radio</span></h1></header>
+    <div class="receiver">
+      <div class="receiver-header">
+        <span class="visually-hidden" id="station-name" aria-live="polite"></span>
+        <span id="on-air" data-live="false">Paused</span>
+      </div>
+      <nav class="station-carousel" aria-label="Radio stations">
+        <button class="arrow" id="previous-station" type="button" aria-label="Previous station">‹</button>
+        <div class="station-tiles" id="station-tiles"></div>
+        <button class="arrow" id="next-station" type="button" aria-label="Next station">›</button>
+      </nav>
+      <section class="console" aria-label="Live radio player">
+        <div class="track-panel">
+          <div class="now-playing" aria-live="polite" aria-atomic="true">
+            <p id="kind">Now Playing</p>
+            <div class="track-line"><h2 id="track-title">Connecting</h2></div>
+            <p id="artist" hidden></p>
+          </div>
+          <p id="notice" role="status" hidden></p>
+          <div class="controls">
+            <button id="play" type="button" aria-pressed="false">
+              <span id="play-symbol" aria-hidden="true">▶</span>
+              <span id="play-label">Listen Live</span>
+            </button>
+            <button id="mute" type="button" aria-label="Mute" aria-pressed="false">
+              <span id="mute-symbol" aria-hidden="true">♫</span>
+            </button>
+            <label class="volume-control">
+              <span>Volume</span>
+              <input id="volume" type="range" min="0" max="100" step="1" value="80">
+            </label>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+<script src="vcrr-live-media.js"></script>
+<script src="radio-stations.js"></script>
+<script src="radio-artwork.js"></script>
+<script src="radio-track-titles.js"></script>
+<script src="radio-station-voices.js"></script>
+<script src="vcrr-live-news.js"></script>
+<script src="vcrr-schedule.js"></script>
+<script src="radio-player.js"></script>
+</body>
+</html>
