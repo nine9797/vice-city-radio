@@ -90,7 +90,7 @@ const stationButtons = stations.map((station, index) => {
 });
 const singleDeck = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.maxTouchPoints > 1 && navigator.platform === 'MacIntel');
-let useFallbackMedia = false;
+let useFallbackMedia = singleDeck;
 const audioUrl = item => assetUrl((useFallbackMedia && item.fallbackUrl) || item.url || ('vcrr-live-media/' + item.id + '.mp3'));
 let current;
 let currentVoice;
