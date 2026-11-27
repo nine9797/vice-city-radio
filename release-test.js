@@ -22,10 +22,12 @@ window.ADDITIONAL_RADIO_STATIONS = [{
 
 if (source === 'vcrr') {
   const name = 'Vice City Rap Radio';
-  const clip = (id, seconds, metadata = {}) => ({id, seconds, url: `${releaseUrl}${id}.mp3`, ...metadata});
+  const clip = (id, seconds, metadata = {}) => ({
+    id, seconds, url: `${releaseUrl}${id}.mp3`, fallbackUrl: `${id}.mp3`, ...metadata,
+  });
   document.title = name;
   document.querySelector('h1').textContent = name;
-  window.RADIO_ARTWORK = {'vcrr-preview': `${releaseUrl}vcrr-cover.png`};
+  window.RADIO_ARTWORK = {'vcrr-preview': 'vcrr-cover.png'};
   window.ADDITIONAL_RADIO_STATIONS = [{
     id: 'vcrr-preview',
     name,
