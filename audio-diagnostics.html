@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radio Audio Check</title>
+<style>
+  body { max-width: 38rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui; color: #1e182b; }
+  button { min-height: 44px; margin: .25rem .35rem .25rem 0; padding: .5rem .8rem; font: inherit; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f4f0f8; padding: 1rem; }
+</style>
+<h1>Radio Audio Check</h1>
+<p>Run both tests. Each plays the same track, then jumps to 30 seconds.</p>
+<button type="button" data-test="Pages">Test Pages</button>
+<button type="button" data-test="Releases">Test Releases</button>
+<button type="button" id="copy">Copy results</button>
+<audio id="audio" preload="none"></audio>
+<pre id="results" aria-live="polite"></pre>
+<p><a href="https://github.com/nine9797/vice-city-radio/releases/download/radio-media-20261127-03/vcrr-live-media--046877ee.mp3">Open the Releases file directly</a></p>
+<script>
+  const urls = {
+    Pages: './vcrr-live-media/046877ee.mp3',
+    Releases: 'https://github.com/nine9797/vice-city-radio/releases/download/radio-media-20261127-03/vcrr-live-media--046877ee.mp3',
+  };
+  const audio = document.querySelector('#audio');
+  const results = document.querySelector('#results');
+  const buttons = [...document.querySelectorAll('[data-test]')];
+  const errors = ['Unknown', 'Aborted', 'Network', 'Decode', 'Source not supported'];
+  let test;
+  results.textContent = `${navigator.userAgent}\n`;
+
+  function log(message) {
+    results.textContent += `${message}\n`;
+  }
+
+  function finish(message) {
+    if (!test) return;
+    const {name, timer} = test;
+    test = undefined;
+    clearTimeout(timer);
+    log(`${name}: ${message} (ready=${audio.readyState}, network=${audio.networkState}, position=${audio.currentTime.toFixed(1)}s)`);
+    audio.pause();
+    for (const button of buttons) button.disabled = false;
+  }
+
+  function mediaError() {
+    const error = audio.error;
+    return error ? ` ${errors[error.code] ?? 'Media error'} (${error.code})${error.message ? `: ${error.message}` : ''}` : '';
+  }
+
+  for (const event of ['loadedmetadata', 'playing', 'waiting', 'stalled', 'seeked']) {
+    audio.addEventListener(event, () => {
+      if (!test || test.events.has(event)) return;
+      test.events.add(event);
+      log(`${test.name}: ${event} at ${audio.currentTime.toFixed(1)}s`);
+    });
+  }
+  audio.addEventListener('error', () => finish(`FAIL at ${test?.phase}.${mediaError()}`));
+  audio.addEventListener('timeupdate', () => {
+    if (test?.phase === 'start' && audio.currentTime >= 0.7) {
+      test.phase = 'seek';
+      try { audio.currentTime = 30; }
+      catch (error) { finish(`FAIL at seek. ${error.name}: ${error.message}`); }
+    } else if (test?.phase === 'seek' && !audio.seeking && audio.currentTime >= 30.5) {
+      finish('PASS: playback and seek');
+    }
+  });
+
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      const name = button.dataset.test;
+      for (const button of buttons) button.disabled = true;
+      audio.src = urls[name];
+      const attempt = {name, phase: 'start', events: new Set()};
+      test = attempt;
+      attempt.timer = setTimeout(() => finish(`TIMEOUT at ${attempt.phase}.${mediaError()}`), 15000);
+      log(`\n${name}: starting`);
+      audio.play().catch(error => {
+        if (test === attempt) finish(`FAIL at ${attempt.phase}. ${error.name}: ${error.message}.${mediaError()}`);
+      });
+    });
+  }
+
+  document.querySelector('#copy').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    try {
+      await navigator.clipboard.writeText(results.textContent);
+      button.textContent = 'Copied';
+    } catch {
+      const selection = getSelection();
+      selection.selectAllChildren(results);
+    }
+  });
+</script>
+</html>

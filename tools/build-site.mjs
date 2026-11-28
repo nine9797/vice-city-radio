@@ -23,6 +23,7 @@ const staticFiles = [
   'radio-theme.css',
   'radio-sunset.webp',
   'release-test.js',
+  'audio-diagnostics.html',
 ];
 
 async function listMedia({vcrrOnly = false} = {}) {

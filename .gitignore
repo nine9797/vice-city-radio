@@ -20,6 +20,7 @@
 !/radio-track-titles.js
 !/radio-station-voices.js
 !/release-test.js
+!/audio-diagnostics.html
 !/tools/
 /tools/*
 !/tools/build-site.mjs
