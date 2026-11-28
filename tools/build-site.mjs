@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -119,6 +120,8 @@ async function build() {
   const source = await readFile(join(root, 'vcrr-live.html'), 'utf8');
   const playerTag = '<script src="radio-player.js">';
   if (!source.includes(playerTag)) throw new Error('Radio player script tag missing from the page.');
+  const playerVersion = hash('sha256', await readFile(join(root, 'radio-player.js'))).slice(0, 12);
+  const playerSource = `radio-player.js?v=${playerVersion}`;
   const escaped = mediaBaseUrl.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
   let mediaPaths = '';
   let mirror = [];
@@ -132,11 +135,11 @@ async function build() {
       mediaPaths += `<script type="application/json" id="radio-pages-media">${JSON.stringify([...vcrrPaths]).replaceAll('<', '\\u003c')}</script>\n`;
     }
   }
-  const html = source.replace(playerTag, `${mediaPaths}<script src="radio-player.js" data-media-base-url="${escaped}">`);
+  const html = source.replace(playerTag, `${mediaPaths}<script src="${playerSource}" data-media-base-url="${escaped}">`);
   let preview = source.replace('Tune into 23 stations on Vice City Radio.', 'Test live playback from GitHub Releases.')
     .replace('<title>Vice City Radio</title>', '<title>Release Test</title>')
     .replace('Vice City <span>Radio</span>', 'Release <span>Test</span>')
-    .replace(playerTag, '<script src="release-test.js"></script>\n<script src="radio-player.js" data-preference-key="vcrr-release-test">');
+    .replace(playerTag, `<script src="release-test.js"></script>\n<script src="${playerSource}" data-preference-key="vcrr-release-test">`);
   for (const file of catalogs) preview = preview.replace(`<script src="${file}"></script>`, '');
 
   await mkdir(output, { recursive: true });
