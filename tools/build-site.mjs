@@ -1,5 +1,7 @@
-import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 
@@ -22,14 +24,14 @@ const staticFiles = [
   'release-test.js',
 ];
 
-async function listMedia() {
+async function listMedia({vcrrOnly = false} = {}) {
   const scope = { window: {} };
   for (const file of catalogs) {
     const data = await readFile(join(root, file), 'utf8');
     runInNewContext(data, scope, { filename: file, timeout: 1000 });
   }
 
-  const files = new Set(['vcrr-cover/008452.png', ...Object.values(scope.window.RADIO_ARTWORK)]);
+  const files = new Set(['vcrr-cover/008452.png']);
   function collect(value) {
     if (!value || typeof value !== 'object') return;
     if (typeof value.id === 'string' && Number.isFinite(value.seconds)) {
@@ -41,8 +43,11 @@ async function listMedia() {
 
   collect(scope.window.VCRR_MEDIA);
   collect(scope.window.VCRR_NEWS);
-  collect(scope.window.ADDITIONAL_RADIO_STATIONS);
-  collect(scope.window.RADIO_STATION_VOICES);
+  if (!vcrrOnly) {
+    for (const art of Object.values(scope.window.RADIO_ARTWORK)) files.add(art);
+    collect(scope.window.ADDITIONAL_RADIO_STATIONS);
+    collect(scope.window.RADIO_STATION_VOICES);
+  }
   return [...files].sort();
 }
 
@@ -77,6 +82,37 @@ async function planReleases() {
   });
 }
 
+async function mirrorMedia(plan, baseUrl) {
+  let next = 0;
+  async function download() {
+    while (next < plan.length) {
+      const {path, tag, filename} = plan[next++];
+      const destination = join(output, path);
+      const temporary = `${destination}.part`;
+      await mkdir(dirname(destination), {recursive: true});
+      for (let attempt = 1; ; attempt++) {
+        try {
+          const response = await fetch(new URL(`${tag}/${filename}`, baseUrl), {signal: AbortSignal.timeout(60000)});
+          const length = Number(response.headers.get('content-length'));
+          if (!response.ok || !response.body || !length) {
+            await response.body?.cancel();
+            throw new Error(`Invalid download response (HTTP ${response.status})`);
+          }
+          await pipeline(response.body, createWriteStream(temporary));
+          if ((await stat(temporary)).size !== length) throw new Error('Incomplete download');
+          await rename(temporary, destination);
+          break;
+        } catch (error) {
+          await rm(temporary, {force: true});
+          if (attempt === 4) throw new Error(`Could not mirror ${path}: ${error.message}`);
+          await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+        }
+      }
+    }
+  }
+  await Promise.all(Array.from({length: 8}, download));
+}
+
 async function build() {
   const useReleases = Boolean(process.env.RADIO_MEDIA_RELEASE_BASE_URL?.trim());
   const mediaBaseUrl = readMediaBase(useReleases ? 'RADIO_MEDIA_RELEASE_BASE_URL' : 'RADIO_MEDIA_BASE_URL');
@@ -85,10 +121,16 @@ async function build() {
   if (!source.includes(playerTag)) throw new Error('Radio player script tag missing from the page.');
   const escaped = mediaBaseUrl.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
   let mediaPaths = '';
+  let mirror = [];
   if (useReleases) {
     const plan = await planReleases();
     const paths = Object.fromEntries(plan.map(({path, tag, filename}) => [path, `${tag}/${filename}`]));
     mediaPaths = `<script type="application/json" id="radio-media-paths">${JSON.stringify(paths).replaceAll('<', '\\u003c')}</script>\n`;
+    if (process.argv.includes('--mirror-vcrr')) {
+      const vcrrPaths = new Set(await listMedia({vcrrOnly: true}));
+      mirror = plan.filter(({path}) => vcrrPaths.has(path));
+      mediaPaths += `<script type="application/json" id="radio-pages-media">${JSON.stringify([...vcrrPaths]).replaceAll('<', '\\u003c')}</script>\n`;
+    }
   }
   const html = source.replace(playerTag, `${mediaPaths}<script src="radio-player.js" data-media-base-url="${escaped}">`);
   let preview = source.replace('Tune into 23 stations on Vice City Radio.', 'Test live playback from GitHub Releases.')
@@ -99,13 +141,15 @@ async function build() {
 
   await mkdir(output, { recursive: true });
   const expected = new Set(['index.html', 'release-test.html', ...staticFiles]);
-  const unexpected = (await readdir(output)).filter(file => !expected.has(file));
+  const mediaDirectories = new Set(mirror.map(({path}) => path.split('/')[0]));
+  const unexpected = (await readdir(output)).filter(file => !expected.has(file) && !mediaDirectories.has(file));
   if (unexpected.length) throw new Error(`Move unexpected files out of dist before building: ${unexpected.join(', ')}`);
 
   await Promise.all(staticFiles.map(file => copyFile(join(root, file), join(output, file))));
+  if (mirror.length) await mirrorMedia(mirror, mediaBaseUrl);
   await writeFile(join(output, 'index.html'), html);
   await writeFile(join(output, 'release-test.html'), preview);
-  console.log(`Built ${expected.size} files in dist.`);
+  console.log(`Built ${expected.size + mirror.length} files in dist.`);
 }
 
 if (process.argv.includes('--media-list')) {
