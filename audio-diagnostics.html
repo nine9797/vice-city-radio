@@ -9,9 +9,10 @@
   pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f4f0f8; padding: 1rem; }
 </style>
 <h1>Radio Audio Check</h1>
-<p>Run both tests. Each plays the same track, then jumps to 30 seconds.</p>
+<p>Pages and Releases play the same MP3. Opus checks the format used by Vice City FM. Each test jumps to 30 seconds.</p>
 <button type="button" data-test="Pages">Test Pages</button>
 <button type="button" data-test="Releases">Test Releases</button>
+<button type="button" data-test="Opus">Test Opus</button>
 <button type="button" id="copy">Copy results</button>
 <audio id="audio" preload="none"></audio>
 <pre id="results" aria-live="polite"></pre>
@@ -20,13 +21,14 @@
   const urls = {
     Pages: './vcrr-live-media/046877ee.mp3',
     Releases: 'https://github.com/nine9797/vice-city-radio/releases/download/radio-media-20261127-03/vcrr-live-media--046877ee.mp3',
+    Opus: 'https://github.com/nine9797/vice-city-radio/releases/download/radio-media-20261127-01/radio-station-media--122f8375-167091.opus',
   };
   const audio = document.querySelector('#audio');
   const results = document.querySelector('#results');
   const buttons = [...document.querySelectorAll('[data-test]')];
   const errors = ['Unknown', 'Aborted', 'Network', 'Decode', 'Source not supported'];
   let test;
-  results.textContent = `${navigator.userAgent}\n`;
+  results.textContent = `${navigator.userAgent}\nOgg Opus support: ${audio.canPlayType('audio/ogg; codecs="opus"') || 'not reported'}\n`;
 
   function log(message) {
     results.textContent += `${message}\n`;
