@@ -1,13 +1,18 @@
 import { hash } from 'node:crypto';
+import { execFile } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const output = join(root, 'dist');
+const catalogReleaseBase = 'https://github.com/nine9797/vice-city-radio/releases/download/';
+const catalogReleasePrefix = 'radio-media-20261127';
+const runFile = promisify(execFile);
 const catalogs = [
   'vcrr-live-media.js',
   'vcrr-live-news.js',
@@ -56,6 +61,7 @@ async function listMedia({vcrrOnly = false} = {}) {
 function readMediaBase(variable) {
   const value = process.env[variable]?.trim();
   if (!value) throw new Error(`Set ${variable} to the public HTTPS base URL of your media.`);
+  if (value === './' && variable !== 'RADIO_MEDIA_RELEASE_BASE_URL') return value;
   const url = new URL(value);
   const local = !process.env.VERCEL && url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
   if ((!local && url.protocol !== 'https:') || url.username || url.password || url.search || url.hash) {
@@ -65,8 +71,7 @@ function readMediaBase(variable) {
   return url.href;
 }
 
-async function planReleases() {
-  const prefix = process.env.RADIO_MEDIA_RELEASE_TAG_PREFIX?.trim();
+async function planReleases(prefix = process.env.RADIO_MEDIA_RELEASE_TAG_PREFIX?.trim()) {
   if (!prefix || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(prefix)) {
     throw new Error('Set RADIO_MEDIA_RELEASE_TAG_PREFIX to a versioned release tag prefix.');
   }
@@ -84,12 +89,23 @@ async function planReleases() {
   });
 }
 
-async function mirrorMedia(plan, baseUrl) {
+async function hasLocalFile(path) {
+  try {
+    const file = await stat(path);
+    return file.isFile() && file.size > 0;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return false;
+  }
+}
+
+async function mirrorMedia(plan, baseUrl, {resume = false} = {}) {
   let next = 0;
   async function download() {
     while (next < plan.length) {
       const {path, tag, filename} = plan[next++];
       const destination = join(output, path);
+      if (resume && await hasLocalFile(destination)) continue;
       const temporary = `${destination}.part`;
       await mkdir(dirname(destination), {recursive: true});
       for (let attempt = 1; ; attempt++) {
@@ -115,15 +131,62 @@ async function mirrorMedia(plan, baseUrl) {
   await Promise.all(Array.from({length: 8}, download));
 }
 
+async function downloadLocalMedia() {
+  const iphone = process.argv.includes('--iphone');
+  if (iphone) {
+    try {
+      await runFile('ffmpeg', ['-version']);
+    } catch {
+      throw new Error('Install FFmpeg and make it available on PATH to prepare iPhone audio.');
+    }
+  }
+  const plan = await planReleases(catalogReleasePrefix);
+  console.log(`Downloading ${plan.length} catalog files into dist. Existing files will be reused.`);
+  await mirrorMedia(plan, catalogReleaseBase, {resume: true});
+  if (iphone) {
+    for (const {path} of plan) {
+      if (!path.endsWith('.opus')) continue;
+      const input = join(output, path);
+      const destination = `${input}.m4a`;
+      if (await hasLocalFile(destination)) continue;
+      const temporary = `${destination}.part`;
+      try {
+        await runFile('ffmpeg', [
+          '-nostdin', '-hide_banner', '-loglevel', 'error', '-y', '-i', input,
+          '-vn', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-f', 'mp4', temporary,
+        ]);
+        await rename(temporary, destination);
+      } finally {
+        await rm(temporary, {force: true});
+      }
+    }
+  }
+  console.log('Local media is ready.');
+}
+
 async function build() {
-  const useReleases = Boolean(process.env.RADIO_MEDIA_RELEASE_BASE_URL?.trim());
-  const mediaBaseUrl = readMediaBase(useReleases ? 'RADIO_MEDIA_RELEASE_BASE_URL' : 'RADIO_MEDIA_BASE_URL');
+  const local = process.argv.includes('--local');
+  const useReleases = !local && Boolean(process.env.RADIO_MEDIA_RELEASE_BASE_URL?.trim());
+  const mediaBaseUrl = local ? './' : readMediaBase(useReleases ? 'RADIO_MEDIA_RELEASE_BASE_URL' : 'RADIO_MEDIA_BASE_URL');
   const source = await readFile(join(root, 'vcrr-live.html'), 'utf8');
   const playerTag = '<script src="radio-player.js">';
   if (!source.includes(playerTag)) throw new Error('Radio player script tag missing from the page.');
   const playerVersion = hash('sha256', await readFile(join(root, 'radio-player.js'))).slice(0, 12);
   const playerSource = `radio-player.js?v=${playerVersion}`;
-  const escaped = mediaBaseUrl.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+  const escapeAttribute = value => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+  const iphoneMediaBase = local
+    ? (process.argv.includes('--iphone') ? './' : '')
+    : (process.env.RADIO_MEDIA_IPHONE_BASE_URL?.trim() ? readMediaBase('RADIO_MEDIA_IPHONE_BASE_URL') : '');
+  const iphoneBase = iphoneMediaBase ? ` data-iphone-media-base-url="${escapeAttribute(iphoneMediaBase)}"` : '';
+  const support = process.env.RADIO_SUPPORT_URL?.trim();
+  let supportLink = '';
+  if (support) {
+    const url = new URL(support);
+    if (url.protocol !== 'https:' || url.username || url.password) {
+      throw new Error('RADIO_SUPPORT_URL must be an HTTPS URL without credentials.');
+    }
+    supportLink = `<footer class="radio-support"><a href="${escapeAttribute(url.href)}" target="_blank" rel="noopener noreferrer">Support the project</a></footer>`;
+  }
   let mediaPaths = '';
   let mirror = [];
   if (useReleases) {
@@ -136,7 +199,9 @@ async function build() {
       mediaPaths += `<script type="application/json" id="radio-pages-media">${JSON.stringify([...vcrrPaths]).replaceAll('<', '\\u003c')}</script>\n`;
     }
   }
-  const html = source.replace(playerTag, `${mediaPaths}<script src="${playerSource}" data-media-base-url="${escaped}">`);
+  const html = source
+    .replace('<!-- radio-support -->', () => supportLink)
+    .replace(playerTag, `${mediaPaths}<script src="${playerSource}" data-media-base-url="${escapeAttribute(mediaBaseUrl)}"${iphoneBase}>`);
   let preview = source.replace('Tune into 23 stations on Vice City Radio.', 'Test live playback from GitHub Releases.')
     .replace('<title>Vice City Radio</title>', '<title>Release Test</title>')
     .replace('Vice City <span>Radio</span>', 'Release <span>Test</span>')
@@ -145,7 +210,7 @@ async function build() {
 
   await mkdir(output, { recursive: true });
   const expected = new Set(['index.html', 'release-test.html', ...staticFiles]);
-  const mediaDirectories = new Set(mirror.map(({path}) => path.split('/')[0]));
+  const mediaDirectories = new Set((local ? await listMedia() : mirror.map(({path}) => path)).map(path => path.split('/')[0]));
   const unexpected = (await readdir(output)).filter(file => !expected.has(file) && !mediaDirectories.has(file));
   if (unexpected.length) throw new Error(`Move unexpected files out of dist before building: ${unexpected.join(', ')}`);
 
@@ -160,6 +225,8 @@ if (process.argv.includes('--media-list')) {
   console.log((await listMedia()).join('\n'));
 } else if (process.argv.includes('--release-plan')) {
   console.log(JSON.stringify(await planReleases(), null, 2));
+} else if (process.argv.includes('--download-media')) {
+  await downloadLocalMedia();
 } else {
   await build();
 }

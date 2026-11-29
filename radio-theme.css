@@ -34,6 +34,18 @@ main {
 
 .masthead { margin: 0 0 clamp(16px, 3.2vw, 34px); }
 
+.radio-support {
+  margin-top: 16px;
+  font-size: .85rem;
+}
+
+.radio-support a {
+  color: var(--ink);
+  text-underline-offset: .22em;
+}
+
+.radio-support a:hover { color: var(--peach); }
+
 h1 {
   margin: 0;
   font-family: "Barlow Condensed", Bahnschrift, Impact, sans-serif;

@@ -1,13 +1,20 @@
 'use strict';
 
 const mediaBaseUrl = document.currentScript.dataset.mediaBaseUrl;
+const iphoneMediaBaseUrl = document.currentScript.dataset.iphoneMediaBaseUrl;
 const mediaPaths = JSON.parse(document.querySelector('#radio-media-paths')?.textContent ?? '{}');
 const singleDeck = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.maxTouchPoints > 1 && navigator.platform === 'MacIntel');
 const pagesMedia = new Set(JSON.parse(document.querySelector('#radio-pages-media')?.textContent ?? '[]'));
-const assetUrl = file => mediaBaseUrl && !(singleDeck && pagesMedia.has(file))
-  ? new URL(mediaPaths[file] ?? file, mediaBaseUrl).href
-  : file;
+function assetUrl(file) {
+  if (singleDeck) {
+    if (pagesMedia.has(file)) return file;
+    if (iphoneMediaBaseUrl) {
+      return new URL(file.endsWith('.opus') ? `${file}.m4a` : file, new URL(iphoneMediaBaseUrl, document.baseURI)).href;
+    }
+  }
+  return mediaBaseUrl ? new URL(mediaPaths[file] ?? file, new URL(mediaBaseUrl, document.baseURI)).href : file;
+}
 
 const stationArtwork = {
   vcrr: 'vcrr-cover/008452.png',

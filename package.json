@@ -7,6 +7,9 @@
   },
   "scripts": {
     "build": "node tools/build-site.mjs",
+    "build:local": "node tools/build-site.mjs --local",
+    "start": "npx --yes http-server@14.1.1 dist -a 127.0.0.1 -p 8080 -c-1",
+    "media:download": "node tools/build-site.mjs --download-media",
     "media:list": "node tools/build-site.mjs --media-list",
     "media:release-plan": "node tools/build-site.mjs --release-plan"
   }
